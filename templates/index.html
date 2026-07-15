@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Такси - Предсказание стоимости поездки</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .form-label { font-weight: 600; }
+        .result-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .result-card h5 { font-size: 0.9rem; opacity: 0.9; margin-bottom: 5px; }
+        .result-card .value { font-size: 1.5rem; font-weight: bold; }
+        .addr-input { font-family: monospace; }
+    </style>
+</head>
+<body>
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="text-center mb-5">
+                    <h1 class="display-5 fw-bold">Такси - Цена поездки</h1>
+                    <p class="text-muted">Введите данные для расчета стоимости поездки</p>
+                </div>
+
+                <div class="card shadow">
+                    <div class="card-body p-4">
+                        <form id="predictionForm">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Город</label>
+                                    <select class="form-select" id="city" required>
+                                        {% for city in cities %}
+                                        <option>{{ city }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Тариф</label>
+                                    <select class="form-select" id="tariff" required>
+                                        {% for tariff in tariffs %}
+                                        <option>{{ tariff }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Способ заказа</label>
+                                    <select class="form-select" id="order_method" required>
+                                        {% for method in order_methods %}
+                                        <option>{{ method }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Группа</label>
+                                    <select class="form-select" id="group" required>
+                                        {% for grp in groups %}
+                                        <option>{{ grp }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+
+
+                            <div class="mb-3">
+                                <label class="form-label">Адрес подачи</label>
+                                <input type="text" class="form-control addr-input" id="pickup_address" placeholder="Например: улица Титова 94, Новосибирск" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Адрес назначения</label>
+                                <input type="text" class="form-control addr-input" id="dropoff_address" placeholder="Например: проспект Карла Маркса 22, Новосибирск" required>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label">Дата и время</label>
+                                <input type="datetime-local" class="form-control" id="datetime" required>
+                            </div>
+
+                            <div class="d-grid gap-2">
+                                <button type="button" class="btn btn-primary btn-lg" onclick="makePrediction()">
+                                    Рассчитать
+                                </button>
+                            </div>
+                        </form>
+
+                        <div id="result" class="mt-4" style="display: none;">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <div class="card result-card shadow-sm">
+                                        <div class="card-body">
+                                            <h5>Клиенту</h5>
+                                            <div class="value" id="client_price">-- RUB</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="card result-card shadow-sm">
+                                        <div class="card-body">
+                                            <h5>Компания</h5>
+                                            <div class="value" id="company_cost">-- RUB</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card mt-3">
+                                <div class="card-header bg-light">
+                                    <strong>Детали поездки</strong>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-4 mb-2">
+                                            <small>Расстояние (OSRM):</small><br>
+                                            <strong id="osrm_distance">-- м</strong>
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <small>Длительность:</small><br>
+                                            <strong id="osrm_duration">-- мин</strong>
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <small>Гео расстояние:</small><br>
+                                            <strong id="geo_distance">-- м</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function makePrediction() {
+            console.log('makePrediction called');
+            const pickupAddress = document.getElementById('pickup_address').value;
+            const dropoffAddress = document.getElementById('dropoff_address').value;
+            const city = document.getElementById('city').value;
+            const tariff = document.getElementById('tariff').value;
+            const orderMethod = document.getElementById('order_method').value;
+            const orderType = 'В одну сторону';
+            const group = document.getElementById('group').value;
+            const datetime = document.getElementById('datetime').value;
+
+            console.log('Values:', pickupAddress, dropoffAddress, city, datetime);
+
+            if (!pickupAddress || !dropoffAddress || !datetime) {
+                alert('Пожалуйста, заполните все обязательные поля');
+                return;
+            }
+
+            fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    pickup_address: pickupAddress,
+                    dropoff_address: dropoffAddress,
+                    city: city,
+                    tariff: tariff,
+                    order_method: orderMethod,
+                    order_type: orderType,
+                    group: group,
+                    datetime: datetime
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Response:', data);
+                if (data.error) {
+                    alert('Ошибка: ' + data.error);
+                } else {
+                    document.getElementById('client_price').textContent = data.predicted_client_price + ' RUB';
+                    document.getElementById('company_cost').textContent = data.predicted_company_cost + ' RUB';
+                    document.getElementById('osrm_distance').textContent = data.osrm_distance + ' м';
+                    document.getElementById('osrm_duration').textContent = Math.round(data.osrm_duration / 60) + ' мин';
+                    document.getElementById('geo_distance').textContent = data.geo_distance + ' м';
+                    document.getElementById('result').style.display = 'block';
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Ошибка при расчете: ' + error.message);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded');
+            const datetimeInput = document.getElementById('datetime');
+            if (datetimeInput) {
+                const now = new Date();
+                now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+                datetimeInput.value = now.toISOString().slice(0, 16);
+            }
+        });
+    </script>
+</body>
+</html>
